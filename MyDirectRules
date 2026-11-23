@@ -1,4 +1,4 @@
-# 最后更新时间: 2026-11-11 16:17:02 (北京时间)
+# 最后更新时间: 2026-11-23 12:03:57 (北京时间)
 # 从Surge自动同步
 # 原始文件: MyDirectRules
 rules:
@@ -199,3 +199,24 @@ rules:
   - # 网易爆米花：截图中误走代理的请求
   - DOMAIN-SUFFIX,netease.com
   - DOMAIN-SUFFIX,yunmove.com
+  - # 剪映（VideoFusion / CapCut 国内版）：客户端与素材、特效、AI 模型包下载
+  - DOMAIN-SUFFIX,vlabstatic.com
+  - DOMAIN-SUFFIX,bytedance.com
+  - DOMAIN-SUFFIX,bytedance.net
+  - DOMAIN-SUFFIX,bytecdn.cn
+  - DOMAIN-SUFFIX,bytecdn.com
+  - DOMAIN-SUFFIX,byteacctimg.com
+  - DOMAIN-SUFFIX,snssdk.com
+  - DOMAIN-SUFFIX,pstatp.com
+  - DOMAIN-SUFFIX,pglstatp-toutiao.com
+  - DOMAIN-SUFFIX,bytednsdoc.com
+  - DOMAIN-SUFFIX,douyinstatic.com
+  - DOMAIN-SUFFIX,bdurl.net
+  - DOMAIN-SUFFIX,ulikecam.com
+  - DOMAIN-SUFFIX,jianying.com
+  - DOMAIN-SUFFIX,capcut.cn
+  - DOMAIN-SUFFIX,volccdn.com
+  - DOMAIN-SUFFIX,volces.com
+  - DOMAIN-SUFFIX,volcengine.com
+  - PROCESS-NAME,VideoFusion-macOS
+  - PROCESS-NAME,JianyingPro
