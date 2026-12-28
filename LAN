@@ -1,9 +1,10 @@
-# 最后更新时间: 2026-12-27 22:45:28 (北京时间)
+# 最后更新时间: 2026-12-28 12:03:55 (北京时间)
 # 从Surge自动同步
 # 原始文件: LAN
 rules:
   - DOMAIN-SUFFIX,asuscomm.com
   - DOMAIN-SUFFIX,local
+  - DOMAIN-SUFFIX,lan
   - IP-CIDR,0.0.0.0/8
   - IP-CIDR,10.0.0.0/8
   - IP-CIDR,100.64.0.0/10

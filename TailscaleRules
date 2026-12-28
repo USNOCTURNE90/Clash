@@ -1,6 +1,7 @@
-# 最后更新时间: 2026-12-27 22:45:28 (北京时间)
+# 最后更新时间: 2026-12-28 12:03:55 (北京时间)
 # 从Surge自动同步
 # 原始文件: TailscaleRules
 rules:
   - # Tailscale 专用域名；在主配置绑定到 Tailscale 策略
   - DOMAIN-SUFFIX,asuscomm.com
+  - DOMAIN-SUFFIX,lan
