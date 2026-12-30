@@ -71,6 +71,10 @@ def normalize(line: str):
     if line.startswith(RULE_PREFIXES):
         return line
 
+    # Windows 可执行文件名也含有点号，先于域名判断。
+    if line.lower().endswith('.exe'):
+        return f'PROCESS-NAME,{line}'
+
     m = re.fullmatch(r'([^,/]+)(?:/(\d{1,2}))?(?:,(no-resolve))?', line, re.IGNORECASE)
     if m:
         raw_ip = m.group(1)
