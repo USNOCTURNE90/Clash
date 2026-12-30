@@ -9,21 +9,46 @@ on:
   workflow_dispatch:
 
 jobs:
-  sync:
+  quiet:
     if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[AUTO_SYNC]') }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: rules-quiet
+      cancel-in-progress: true
+    steps:
+      - name: Wait for consecutive saves
+        if: github.event_name == 'push'
+        run: sleep 120
+      - run: echo "Ready to sync"
+
+  sync:
+    needs: quiet
+    concurrency: rules-publish
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
           token: ${{ secrets.PAT }}
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Sync to Surge
+      - name: Check for newer edits
+        id: check
         env:
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          if git log --format=%s "$EVENT_SHA..HEAD" | grep -qv '^\[AUTO_SYNC\]'; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Sync to Surge
+        if: steps.check.outputs.stale != 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
           TARGET_REPO: USNOCTURNE90/Surge
           TARGET_BRANCH: Surge
           GITHUB_TOKEN: ${{ secrets.PAT }}
