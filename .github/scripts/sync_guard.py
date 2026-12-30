@@ -1,11 +1,15 @@
 """Incremental sync between the two rule repositories. Run from the repo root."""
 import hashlib
+import re
+import time
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
+
+from rule_checks import merge, validate
 
 STATE = Path('.github/sync_state/pending_deletions.json')
 HEADER = ('# 最后更新时间:', '# 从Surge自动', '# 从Clash自动', '# 原始文件:')
@@ -15,7 +19,19 @@ TZ = timezone(timedelta(hours=8))
 
 
 def git(*args, cwd='.'):
-    return subprocess.check_output(['git', *args], cwd=cwd, text=True).rstrip('\n')
+    network = args[0] in ('clone', 'fetch', 'ls-remote', 'push')
+    for attempt in range(3):
+        result = subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True)
+        if not result.returncode:
+            return result.stdout.rstrip('\n')
+        detail = re.sub(r'https?://[^ ]+@', 'https://', result.stderr)
+        transient = re.search(r'HTTP (?:429|5\d\d)|error: (?:429|5\d\d)|timed out|'
+                              r'connection reset|could not resolve|early EOF|unable to connect|'
+                              r'remote end hung up|failed to connect', detail, re.I)
+        if not network or not transient or attempt == 2:
+            raise RuntimeError(f'git {args[0]} failed: {detail.strip()}')
+        print(f'Retrying git {args[0]} after a temporary network error')
+        time.sleep(2 ** (attempt + 1))
 
 
 def digest(path):
@@ -35,7 +51,7 @@ def changes(target):
     last = git('log', '-1', '--grep=^Rules-Source: ', '--format=%B', cwd=target)
     if last:
         start = last.split('Rules-Source: ')[-1].strip()
-    if not start or git('merge-base', start, 'HEAD') != start:
+    if not re.fullmatch('[0-9a-f]{40}', start) or git('merge-base', start, 'HEAD') != start:
         raise RuntimeError('No shared checkpoint. Check branch history before syncing.')
     changed = {}
     for rev in git('rev-list', '--first-parent', '--reverse', start + '..HEAD').splitlines():
@@ -71,7 +87,23 @@ def publish(path, message):
         'user.email=41898282+github-actions[bot]@users.noreply.github.com',
         'commit', '-m', AUTO + ' ' + message, cwd=path)
     # Never force-push. A concurrent save must win.
-    git('push', 'origin', 'HEAD', cwd=path)
+    try:
+        git('push', 'origin', 'HEAD', cwd=path)
+    except RuntimeError as err:
+        if not re.search('non-fast-forward|fetch first|cannot lock ref', str(err), re.I):
+            raise
+        branch = git('branch', '--show-current', cwd=path)
+        git('fetch', 'origin', branch, cwd=path)
+        if git('merge-base', 'HEAD^', 'FETCH_HEAD', cwd=path) != git('rev-parse', 'HEAD^', cwd=path):
+            raise
+        def touched(ref):
+            return set(git('diff', '--no-renames', '--name-only', '-z', 'HEAD^', ref, cwd=path).split('\0')) - {''}
+        if touched('HEAD') & touched('FETCH_HEAD') or path == '.':
+            raise
+        # Only replay our one outbound commit over unrelated files.
+        git('-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+            'rebase', 'FETCH_HEAD', cwd=path)
+        git('push', 'origin', 'HEAD', cwd=path)
 
 
 def sync(source, normalize, udp_port_rule, deleting=False):
@@ -84,16 +116,29 @@ def sync(source, normalize, udp_port_rule, deleting=False):
         return
     now = datetime.now(TZ)
 
-    def render(text, platform):
+    def render(text, platform, strict=True):
         clash = platform == 'Clash'
         lines = ['rules:'] if clash else []
-        for raw in body(text):
+        seen = set()
+        for number, raw in enumerate(text.splitlines(), 1):
+            if not raw.strip() or raw.startswith(HEADER):
+                continue
             if raw.lstrip().startswith('#'):
                 lines.append(raw)
                 continue
             rule = normalize(raw)
             if rule:
-                lines.append(('  - ' if clash else '') + udp_port_rule(rule, clash=clash))
+                rule = udp_port_rule(rule, clash=clash)
+                if strict:
+                    try:
+                        validate(rule)
+                    except ValueError as error:
+                        raise ValueError(f'{name} line {number}: {error}') from error
+                if rule not in seen:
+                    lines.append(('  - ' if clash else '') + rule)
+                    seen.add(rule)
+            elif strict and raw.strip() not in ('rules:', 'payload:') and not raw.strip().startswith('- #'):
+                raise ValueError(f'{name} line {number}: malformed entry')
         return lines
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -136,7 +181,7 @@ def sync(source, normalize, udp_port_rule, deleting=False):
                     text = text.partition('\n')[2]
                 if other is None:
                     old = None
-            expected = render(old, dest) if old is not None else None
+            expected = render(old, dest, strict=False) if old is not None else None
             output = render(text, dest) if text is not None else None
             if text is not None:
                 write_rule(local, render(text, source), source, True, now)
@@ -145,7 +190,7 @@ def sync(source, normalize, udp_port_rule, deleting=False):
                 continue
             if other is not None and body(other) == output:
                 continue
-            if output == expected and other is not None:
+            if output == expected and other is not None and text is not None:
                 continue
             if other is None and text is not None and old is not None:
                 # Re-creating a file after its delayed deletion is a new addition.
@@ -153,15 +198,27 @@ def sync(source, normalize, udp_port_rule, deleting=False):
                 if history.startswith(AUTO + ' 处理延迟删除') and git(
                         'log', '-1', '--diff-filter=A', '--format=%H', before+'..HEAD', '--', name):
                     expected = None
-                continue
             if any(i['filename'] == name for i in keep):
                 continue
             if other is not None and other.startswith(MARK):
-                other = other.partition('\n')[2]
+                raise RuntimeError(f'{name}: pending deletion marker needs review')
             if (body(other) if other is not None else None) != expected:
                 if other is None and output is None:
                     continue
-                raise RuntimeError(f'{name}: both repositories changed. Preserving both versions.')
+                if expected is None or text is None or other is None or remote.read_text().startswith(MARK):
+                    raise RuntimeError(f'{name}: both repositories changed. Preserving both versions.')
+                # Compare in Surge syntax, even when the initiating repo is Clash.
+                left, right = render(text, 'Surge'), render(other, 'Surge')
+                if source == 'Clash':
+                    left, right = right, left
+                try:
+                    combined = merge(render(old, 'Surge', strict=False), left, right)
+                except ValueError as error:
+                    raise RuntimeError(f'{name}: {error}. Preserving both versions.') from error
+                joined = '\n'.join(combined)
+                output = render(joined, dest)
+                write_rule(local, render(joined, source), source, True, now)
+                print('Merged independent edits:', name)
             if text is not None:
                 write_rule(remote, output, source, False, now)
             elif other is not None:

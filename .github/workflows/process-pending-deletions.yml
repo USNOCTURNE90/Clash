@@ -9,6 +9,7 @@ jobs:
   process:
     if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[AUTO_SYNC]') }}
     concurrency: rules-deletions
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,3 +26,10 @@ jobs:
           TARGET_BRANCH: Surge
           GITHUB_TOKEN: ${{ secrets.PAT }}
         run: python .github/scripts/process_pending_deletions.py
+
+      - name: Report failure
+        if: failure()
+        run: |
+          echo "::error::规则自动化失败，请查看本次运行日志。未执行强制推送。"
+          echo "### 规则任务失败" >> "$GITHUB_STEP_SUMMARY"
+          echo "请检查上一步的文件名、行号或 Git 错误。修正后可重新运行。" >> "$GITHUB_STEP_SUMMARY"

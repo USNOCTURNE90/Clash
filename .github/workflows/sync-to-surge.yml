@@ -11,6 +11,7 @@ on:
 jobs:
   quiet:
     if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[AUTO_SYNC]') }}
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     concurrency:
       group: rules-quiet
@@ -24,6 +25,7 @@ jobs:
   sync:
     needs: quiet
     concurrency: rules-publish
+    timeout-minutes: 10
     runs-on: ubuntu-latest
 
     steps:
@@ -37,6 +39,8 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Run offline regression tests
+        run: python -B .github/scripts/test_rule_checks.py
       - name: Check for newer edits
         id: check
         env:
@@ -53,3 +57,10 @@ jobs:
           TARGET_BRANCH: Surge
           GITHUB_TOKEN: ${{ secrets.PAT }}
         run: python .github/scripts/sync_to_surge.py
+
+      - name: Report failure
+        if: failure()
+        run: |
+          echo "::error::规则自动化失败，请查看本次运行日志。未执行强制推送。"
+          echo "### 规则任务失败" >> "$GITHUB_STEP_SUMMARY"
+          echo "请检查上一步的文件名、行号或 Git 错误。修正后可重新运行。" >> "$GITHUB_STEP_SUMMARY"
