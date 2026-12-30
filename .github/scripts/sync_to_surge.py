@@ -64,6 +64,8 @@ def normalize(line: str):
         return None
     if line.startswith('- '):
         line = line[2:].strip()
+    if line.startswith('#') or re.match(r'^(?:PROCESS-NAME|DOMAIN-SUFFIX),\s*#', line):
+        return None
     if ' #' in line:
         line = line.split(' #', 1)[0].strip()
     if not line:
