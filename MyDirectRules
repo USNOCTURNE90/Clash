@@ -221,9 +221,9 @@ rules:
   - DOMAIN-SUFFIX,volcengine.com
   - PROCESS-NAME,VideoFusion-macOS
   - PROCESS-NAME,JianyingPro
-  - DOMAIN-SUFFIX,NMRiH2-Win64-Shipping.exe
-  - DOMAIN-SUFFIX,cod.exe
-  - DOMAIN-SUFFIX,GoWEDay-Steam.exe
-  - DOMAIN-SUFFIX,WARNO.exe
-  - DOMAIN-SUFFIX,KFGame.exe
-  - DOMAIN-SUFFIX,contagion.exe
+  - PROCESS-NAME,NMRiH2-Win64-Shipping.exe
+  - PROCESS-NAME,cod.exe
+  - PROCESS-NAME,GoWEDay-Steam.exe
+  - PROCESS-NAME,WARNO.exe
+  - PROCESS-NAME,KFGame.exe
+  - PROCESS-NAME,contagion.exe
