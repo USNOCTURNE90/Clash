@@ -3,7 +3,6 @@
 # 原始文件: Twitter
 rules:
   - DOMAIN-KEYWORD,twitter
-  - DOMAIN-SUFFIX,DOMAIN-SUFFIX.co
   - DOMAIN-SUFFIX,twimg.com
   - DOMAIN-SUFFIX,twimg.co
   - DOMAIN-SUFFIX,twimg.org
